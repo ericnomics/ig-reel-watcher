@@ -7,15 +7,13 @@ Runs on GitHub Actions with the Python standard library only.
 - Keeps only main-feed Reels: media_product_type == "REELS" and is_shared_to_feed is True.
 - Compares against last_seen.json.
 - No new Reels: prints "No new main-feed Reels." and exits 0. No webhook call.
-- New Reels: POSTs a signed webhook, and only after a 2xx response adds the new IDs
+- New Reels: POSTs the webhook with Authorization: Bearer, and only after a 2xx response adds the new IDs
   to last_seen.json so the workflow can commit it.
 
 Required env: META_IG_ACCESS_TOKEN, GROK_WEBHOOK_URL, GROK_WEBHOOK_SECRET.
 Optional env: DRY_RUN=1 detects new Reels but never calls the webhook or writes last_seen.json.
 Secrets are never printed.
 """
-import hashlib
-import hmac
 import json
 import os
 import sys
@@ -100,21 +98,15 @@ def load_state():
     return state
 
 
-def sign(secret, t, body):
-    return hmac.new(secret.encode("utf-8"), (t + "." + body).encode("utf-8"), hashlib.sha256).hexdigest()
-
-
 def post_webhook(url, secret, payload):
     body = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
-    t = str(int(time.time()))
-    sig = sign(secret, t, body)
     req = urllib.request.Request(
         url,
         data=body.encode("utf-8"),
         method="POST",
         headers={
             "Content-Type": "application/json",
-            "X-Webhook-Signature": "t=%s,v1=%s" % (t, sig),
+            "Authorization": f"Bearer {secret}",
             "User-Agent": "ig-reel-watcher",
         },
     )
